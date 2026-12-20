@@ -1,0 +1,44 @@
+## A wall-only game: zero connections, zero sequences, one wall (4 groups),
+## and one vowel category. The counts must be declared up front.
+
+!connections_count 0
+!sequences_count 0
+!walls_count 4
+
+!connections
+
+!sequences
+
+!walls
+
+- Terms for zero
+LOVE
+GOOSE-EGG
+ZIP
+NIL
+
+- Poker terms
+CRAB
+DEUCE
+BULLET
+COWBOY
+
+- Flying —
+ACE
+BUTTRESS
+FISH
+FOX
+
+- Things made of rubber
+ELASTIC BAND
+SQUASH BALL
+PUCK
+CONDOM
+
+!vowels
+
+- Seasons
+Spring
+Summer
+Autumn
+Winter

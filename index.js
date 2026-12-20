@@ -175,7 +175,7 @@ async function parseMultimediaClue(lineno, line) {
 		line.startsWith('https://www.youtube.com/');
 	const isLocalAudio = line.startsWith('audio/');
 	function throwError(err) {
-		throw new Error(`Error at in.txt line ${lineno+1}: ${err}`);
+		throw new Error(`Error at ${IN_FILE} line ${lineno+1}: ${err}`);
 	}
 	if (isRemoteAudio || isLocalAudio) {
 		const parts = line.trim().split(' ');
@@ -234,13 +234,13 @@ async function parseMultimediaClue(lineno, line) {
 }
 
 async function parseFile() {
-	src = fs.readFileSync('in.txt', 'utf-8').split('\n');
+	src = fs.readFileSync(IN_FILE, 'utf-8').split('\n');
 	let stage = 'start';
 	let index = -1, subindex = 3;
 	let substage = -1;
 	let lineno = 0;
 	function throwError(err) {
-		throw new Error(`Error at in.txt line ${lineno+1}: ${err}`);
+		throw new Error(`Error at ${IN_FILE} line ${lineno+1}: ${err}`);
 	}
 	function checkEndPuzzle() {
 		if (substage != -1)
@@ -327,6 +327,30 @@ async function parseFile() {
 					throw new Error("unable to parse connections count");
 				}
 				continue;
+			} else if (opcode == 'teams') {
+				checkAtStart();
+				gameData.meta.teams = Number(params);
+				if (isNaN(gameData.meta.teams) || gameData.meta.teams < 1 || gameData.meta.teams > 2) {
+					throw new Error("teams must be 1 or 2");
+				}
+				continue;
+			} else if (opcode == 'stages') {
+				checkAtStart();
+				gameData.meta.stages = params.split(',').map((x) => x.trim()).filter((x) => x != '');
+				if (gameData.meta.stages.length == 0) {
+					throw new Error("stages needs a comma-separated list, e.g. !stages wall,vowels");
+				}
+				continue;
+			} else if (opcode == 'walls_count') {
+				checkAtStart();
+				gameData.meta.wallsCount = Number(params);
+				if (isNaN(gameData.meta.wallsCount)) {
+					throw new Error("unable to parse walls count");
+				}
+				if (gameData.meta.wallsCount % 4 != 0) {
+					throw new Error("walls count must be a multiple of 4 (4 groups per wall)");
+				}
+				continue;
 			} else if (opcode == 'sequences_count') {
 				checkAtStart();
 				gameData.meta.sequencesCount = Number(params);
@@ -360,8 +384,9 @@ async function parseFile() {
 			} else if (stage == 'walls') {
 				if (cmd != 'vowels')
 					throwError(`walls stage should be followed by vowels`);
-				if (index != 7)
-					throwError(`too few groups in the walls stage, expected 8, got ${index+1}`);
+				const expectedGroups = (gameData.meta.wallsCount != undefined ? gameData.meta.wallsCount : 8);
+				if (index != expectedGroups - 1)
+					throwError(`too few groups in the walls stage, expected ${expectedGroups}, got ${index+1}`);
 				stage = 'vowels';
 			} else if (stage == 'vowels')
 				throwError(`nothing should come after vowels stage`);
@@ -414,8 +439,11 @@ async function parseFile() {
 					throwError(`too many puzzles in ${stage} stage, expected ${expectedPuzzles}`);
 				}
 			}
-			if (stage == 'walls' && index >= 8)
-				throwError(`too many groups in walls stage, expected 8`);
+			if (stage == 'walls') {
+				const expectedGroups = (gameData.meta.wallsCount != undefined ? gameData.meta.wallsCount : 8);
+				if (index >= expectedGroups)
+					throwError(`too many groups in walls stage, expected ${expectedGroups}`);
+			}
 			continue;
 		}
 		if (index == -1)
@@ -479,9 +507,133 @@ async function parseFile() {
 	const jsonData = JSON.stringify(gameData);
 	if (WRITE_DIRECT)
 		fs.writeFileSync('../pi-connect/src/js/test.js', 'export default ' + jsonData);
-	fs.writeFileSync('out.json', jsonData);
+	writeGame(gameData, OUT_FILE);
 }
-parseFile().catch((err) => {
-	console.error(err);
-	console.error('\u001b[1m\u001b[31m' + err.message + '\x1b[0m');
-});
+// ---------------------------------------------------------------------------
+// Command line
+//   node index.js                       read in.txt,  write out.json
+//   node index.js --in spec.txt         read spec.txt, write out.json
+//   node index.js --out game.json       choose the output file
+//   node index.js --from-json spec.json read a JSON spec instead of in.txt
+// ---------------------------------------------------------------------------
+const ARGV = process.argv.slice(2);
+function argValue(flag) {
+	const i = ARGV.indexOf(flag);
+	return (i >= 0 && i + 1 < ARGV.length) ? ARGV[i + 1] : null;
+}
+const IN_FILE = argValue('--in') || 'in.txt';
+const OUT_FILE = argValue('--out') || 'out.json';
+const FROM_JSON = argValue('--from-json') || argValue('--json');
+
+function writeGame(data, outFile) {
+	fs.writeFileSync(outFile, JSON.stringify(data));
+	checkCounts(data, outFile);
+}
+
+function checkCounts(data, outFile) {
+	const bits = [];
+	for (const [name, key] of [
+		['connection', 'connections'], ['sequence', 'sequences'],
+		['wall', 'walls'], ['vowel', 'vowels'],
+	]) {
+		const n = data[key].length;
+		bits.push(`${n} ${name}${n === 1 ? '' : 's'}`);
+	}
+	console.log(`wrote ${outFile}: ${bits.join(', ')}`);
+}
+
+// Resolve one clue from a JSON spec into the app's clue object.
+async function resolveJsonClue(clue) {
+	if (typeof clue === 'string')
+		return { text: clue };
+	if (clue && typeof clue === 'object') {
+		if (clue.audio != null) {
+			const start = Number(clue.start || 0);
+			const duration = Number(clue.duration || 40);
+			const isRemote = /^https?:\/\//.test(String(clue.audio));
+			return { audio: await (isRemote
+				? getAudio(clue.audio, start, duration)
+				: getLocalAudio(clue.audio, start, duration)) };
+		}
+		if (clue.image != null) {
+			const isRemote = /^https?:\/\//.test(String(clue.image));
+			return { image: await (isRemote
+				? getImage(clue.image)
+				: getLocalImage(clue.image)) };
+		}
+		if (clue.html != null)
+			return { html: String(clue.html) };
+		if (clue.text != null)
+			return { text: String(clue.text) };
+	}
+	throw new Error(`unrecognised clue: ${JSON.stringify(clue)}`);
+}
+
+// Build a game from a JSON spec. Clues may be plain strings or objects with
+// text / image / audio / html. Vowels may carry a custom "clue" (used
+// verbatim) or just a "solution" (devowelised in the browser).
+async function buildFromJson(file, outFile) {
+	const spec = JSON.parse(fs.readFileSync(file, 'utf-8'));
+	const data = {
+		meta: spec.meta || {},
+		connections: [],
+		sequences: [],
+		walls: [],
+		vowels: []
+	};
+	for (const stage of ['connections', 'sequences']) {
+		for (const puzzle of (spec[stage] || [])) {
+			if (!Array.isArray(puzzle.data) || puzzle.data.length !== 4)
+				throw new Error(`${stage}: "${puzzle.solution}" needs exactly 4 clues`);
+			data[stage].push({
+				solution: String(puzzle.solution),
+				data: await Promise.all(puzzle.data.map(resolveJsonClue))
+			});
+		}
+	}
+	for (const wall of (spec.walls || [])) {
+		const groups = wall.groups || wall;
+		if (!Array.isArray(groups) || groups.length !== 4)
+			throw new Error('each wall needs exactly 4 groups');
+		const outWall = { groups: [] };
+		if (Array.isArray(wall.perm))
+			outWall.perm = wall.perm;
+		for (const group of groups) {
+			if (!Array.isArray(group.data) || group.data.length !== 4)
+				throw new Error(`wall group "${group.solution}" needs exactly 4 tiles`);
+			outWall.groups.push({
+				solution: String(group.solution),
+				data: await Promise.all(group.data.map(resolveJsonClue))
+			});
+		}
+		data.walls.push(outWall);
+	}
+	for (const cat of (spec.vowels || [])) {
+		const items = cat.data || cat.items || [];
+		data.vowels.push({
+			desc: String(cat.desc || cat.category || ''),
+			data: items.map((item) => {
+				if (typeof item === 'string')
+					return { solution: item };
+				if (item.clue != null)
+					return { clue: String(item.clue), solution: String(item.solution) };
+				return { solution: String(item.solution) };
+			})
+		});
+	}
+	writeGame(data, outFile);
+}
+
+if (FROM_JSON) {
+	buildFromJson(FROM_JSON, OUT_FILE).catch((err) => {
+		console.error(err);
+		console.error('\u001b[1m\u001b[31m' + err.message + '\x1b[0m');
+		process.exitCode = 1;
+	});
+} else {
+	parseFile().catch((err) => {
+		console.error(err);
+		console.error('\u001b[1m\u001b[31m' + err.message + '\x1b[0m');
+		process.exitCode = 1;
+	});
+}
