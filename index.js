@@ -341,6 +341,16 @@ async function parseFile() {
 					throw new Error("stages needs a comma-separated list, e.g. !stages wall,vowels");
 				}
 				continue;
+			} else if (opcode == 'skill') {
+				checkAtStart();
+				gameData.meta.skill = String(params).trim().toLowerCase();
+				if (!['easy', 'standard', 'hard'].includes(gameData.meta.skill)) {
+					throw new Error("skill must be easy, standard or hard");
+				}
+				// The level carries its own clock, so a pinned number would quietly
+				// defeat the choice.
+				delete gameData.meta.wallsTimeLimit;
+				continue;
 			} else if (opcode == 'walls_count') {
 				checkAtStart();
 				gameData.meta.wallsCount = Number(params);
@@ -581,6 +591,13 @@ async function buildFromJson(file, outFile) {
 		walls: [],
 		vowels: []
 	};
+	if (data.meta.skill != undefined) {
+		const skill = String(data.meta.skill).trim().toLowerCase();
+		if (!['easy', 'standard', 'hard'].includes(skill))
+			throw new Error("meta.skill must be easy, standard or hard");
+		data.meta.skill = skill;
+		delete data.meta.wallsTimeLimit;
+	}
 	for (const stage of ['connections', 'sequences']) {
 		for (const puzzle of (spec[stage] || [])) {
 			if (!Array.isArray(puzzle.data) || puzzle.data.length !== 4)

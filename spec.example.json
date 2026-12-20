@@ -1,20 +1,62 @@
 {
   "meta": {
-    "stages": ["wall"],
+    "stages": [
+      "wall"
+    ],
     "teams": 1,
-    "wallsTimeLimit": 150000
+    "skill": "standard"
   },
   "walls": [
     {
       "groups": [
-        { "solution": "Terms for zero", "data": ["LOVE", "GOOSE-EGG", "ZIP", "NIL"] },
-        { "solution": "Poker terms", "data": ["CRAB", "DEUCE", "BULLET", "COWBOY"] },
-        { "solution": "Flying —", "data": ["ACE", "BUTTRESS", "FISH", "FOX"] },
-        { "solution": "Things made of rubber", "data": ["ELASTIC BAND", "SQUASH BALL", "PUCK", "CONDOM"] }
+        {
+          "solution": "Terms for zero",
+          "data": [
+            "LOVE",
+            "GOOSE-EGG",
+            "ZIP",
+            "NIL"
+          ]
+        },
+        {
+          "solution": "Poker terms",
+          "data": [
+            "CRAB",
+            "DEUCE",
+            "BULLET",
+            "COWBOY"
+          ]
+        },
+        {
+          "solution": "Flying \u2014",
+          "data": [
+            "ACE",
+            "BUTTRESS",
+            "FISH",
+            "FOX"
+          ]
+        },
+        {
+          "solution": "Things made of rubber",
+          "data": [
+            "ELASTIC BAND",
+            "SQUASH BALL",
+            "PUCK",
+            "CONDOM"
+          ]
+        }
       ]
     }
   ],
   "vowels": [
-    { "desc": "Seasons", "data": ["Spring", "Summer", "Autumn", "Winter"] }
+    {
+      "desc": "Seasons",
+      "data": [
+        "Spring",
+        "Summer",
+        "Autumn",
+        "Winter"
+      ]
+    }
   ]
 }
